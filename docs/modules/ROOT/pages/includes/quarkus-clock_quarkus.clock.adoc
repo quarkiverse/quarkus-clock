@@ -15,7 +15,7 @@ endif::add-copy-button-to-config-props[]
 
 [.description]
 --
-The clock implementation to use. Supported values: `system`, `zoned`, `fixed`, `adjustable`.
+The clock implementation to use. Supported values: `system`, `zoned`, `offset`, `tick`, `fixed`, `adjustable`.
 
 
 ifdef::add-copy-button-to-env-var[]
@@ -25,7 +25,7 @@ ifndef::add-copy-button-to-env-var[]
 Environment variable: `+++QUARKUS_CLOCK_TYPE+++`
 endif::add-copy-button-to-env-var[]
 --
-a|`system`, `zoned`, `fixed`, `adjustable`
+a|`system`, `zoned`, `offset`, `tick`, `fixed`, `adjustable`
 |`+++system+++`
 
 a|icon:lock[title=Fixed at build time] [[quarkus-clock_quarkus-clock-fixed-instant]] [.property-path]##link:#quarkus-clock_quarkus-clock-fixed-instant[`+++quarkus.clock.fixed-instant+++`]##
@@ -57,7 +57,7 @@ endif::add-copy-button-to-config-props[]
 
 [.description]
 --
-The time-zone to use when `quarkus.clock.type=zoned`. Must be a valid `ZoneId`, e.g. `Asia/Tokyo` or `{plus}09:00`. If not set, the JVM default time-zone (`ZoneId.systemDefault()`) is used.
+The time-zone to use when `quarkus.clock.type` is `zoned`, `offset` or `tick`. Must be a valid `ZoneId`, e.g. `Asia/Tokyo` or `{plus}09:00`. If not set, the `zoned` clock uses the JVM default time-zone (`ZoneId.systemDefault()`), and the `offset` and `tick` clocks use UTC.
 
 
 ifdef::add-copy-button-to-env-var[]
@@ -70,5 +70,66 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
+a|icon:lock[title=Fixed at build time] [[quarkus-clock_quarkus-clock-offset]] [.property-path]##link:#quarkus-clock_quarkus-clock-offset[`+++quarkus.clock.offset+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.clock.offset+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+The duration added to the system clock when `quarkus.clock.type=offset`, e.g. `PT5M` or `-PT1H`. Required for the `offset` type. The clock is `Clock.offset(base, offset)`, where `base` is the system clock in `quarkus.clock.time-zone` (UTC by default).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_CLOCK_OFFSET+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_CLOCK_OFFSET+++`
+endif::add-copy-button-to-env-var[]
+--
+|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-clock_quarkus-clock[icon:question-circle[title=More information about the Duration format]]
+|
+
+a|icon:lock[title=Fixed at build time] [[quarkus-clock_quarkus-clock-tick]] [.property-path]##link:#quarkus-clock_quarkus-clock-tick[`+++quarkus.clock.tick+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.clock.tick+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+The tick duration when `quarkus.clock.type=tick`, e.g. `PT1S` or `PT1M`. The clock rounds the system time down to a whole multiple of this duration since the epoch. Required for the `tick` type and must be positive. The clock is `Clock.tick(base, tick)`, where `base` is the system clock in `quarkus.clock.time-zone` (UTC by default).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_CLOCK_TICK+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_CLOCK_TICK+++`
+endif::add-copy-button-to-env-var[]
+--
+|link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html[Duration] link:#duration-note-anchor-quarkus-clock_quarkus-clock[icon:question-circle[title=More information about the Duration format]]
+|
+
 |===
 
+ifndef::no-duration-note[]
+[NOTE]
+[id=duration-note-anchor-quarkus-clock_quarkus-clock]
+.About the Duration format
+====
+To write duration values, use the standard `java.time.Duration` format.
+See the link:https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/Duration.html#parse(java.lang.CharSequence)[Duration#parse() Java API documentation] for more information.
+
+You can also use a simplified format, starting with a number:
+
+* If the value is only a number, it represents time in seconds.
+* If the value is a number followed by `ms`, it represents time in milliseconds.
+
+In other cases, the simplified format is translated to the `java.time.Duration` format for parsing:
+
+* If the value is a number followed by `h`, `m`, or `s`, it is prefixed with `PT`.
+* If the value is a number followed by `d`, it is prefixed with `P`.
+====
+endif::no-duration-note[]

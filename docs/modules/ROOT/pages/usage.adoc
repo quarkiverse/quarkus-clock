@@ -13,9 +13,47 @@ include::{examples-dir}/InjectClockExample.java[]
 
 By default (`quarkus.clock.type=system`), the bean is `Clock.systemUTC()`.
 
+== Choose a clock type
+
+`fixed` and `adjustable` give a test full control over time.
+`offset` and `tick` keep following real time, but read differently from it, so they suit a running application more than an exact assertion.
+
+[cols="1,2,3"]
+|===
+|Type |What `clock.instant()` returns |Typical use
+
+|`system`
+|Real time in UTC, moving continuously
+|Production
+
+|`zoned`
+|Real time in a given time-zone, moving continuously
+|Production code that turns instants into local dates and times for one region
+
+|`offset`
+|Real time shifted by a fixed duration, moving continuously
+|Run a whole application ahead of or behind real time: a packaged or native application in `@QuarkusIntegrationTest`, a staging or end-to-end environment
+
+|`tick`
+|Real time rounded down to a whole step, moving once per step
+|Match the precision of a database column or protocol, drop sub-second noise from logs and snapshots
+
+|`fixed`
+|One constant instant
+|Assert an exact timestamp in a test
+
+|`adjustable`
+|An instant that moves only when code moves it
+|Step through expiry, retries or schedules in a test
+|===
+
+For example, if the real time is `10:00:07.483`, `offset` with `PT5M` returns `10:05:07.483` and `tick` with `PT1S` returns `10:00:07.000`.
+
+See xref:testing.adoc[Testing] for test cases that use each type.
+
 == Zoned clock
 
-Set `quarkus.clock.type=zoned` to produce a ticking system clock in a specific time-zone:
+Set `quarkus.clock.type=zoned` to produce a running system clock in a specific time-zone:
 
 [source,properties]
 ----
@@ -26,6 +64,36 @@ quarkus.clock.time-zone=Asia/Tokyo
 The bean is `Clock.system(ZoneId.of("Asia/Tokyo"))`.
 If `quarkus.clock.time-zone` is not set, the bean is `Clock.systemDefaultZone()` and follows the JVM default time-zone (`ZoneId.systemDefault()`).
 Instants are the same as with the `system` type; only the zone used for date and time conversion differs.
+
+== Offset clock
+
+Set `quarkus.clock.type=offset` to run the system clock ahead of or behind real time by a fixed duration:
+
+[source,properties]
+----
+include::{examples-dir}/application-offset.properties[]
+----
+
+The bean is `Clock.offset(Clock.systemUTC(), Duration.parse("PT5M"))`, so every instant is five minutes later than the system time.
+Use a negative duration such as `-PT1H` to run behind.
+
+`quarkus.clock.offset` is required when the type is `offset`.
+The clock is in UTC unless `quarkus.clock.time-zone` is set, in which case the base clock is `Clock.system(zone)`.
+
+== Ticking clock
+
+Set `quarkus.clock.type=tick` to have the clock advance in whole steps instead of continuously:
+
+[source,properties]
+----
+include::{examples-dir}/application-tick.properties[]
+----
+
+The bean is `Clock.tick(Clock.systemUTC(), Duration.parse("PT1S"))`.
+Every instant is rounded down to a whole multiple of the tick since the epoch, so with `PT1S` the milliseconds and nanoseconds are always zero, and with `PT1M` the seconds are zero too.
+
+`quarkus.clock.tick` is required when the type is `tick` and must be positive.
+The clock is in UTC unless `quarkus.clock.time-zone` is set, in which case the base clock is `Clock.system(zone)`.
 
 == Fixed clock
 

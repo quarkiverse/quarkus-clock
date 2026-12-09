@@ -1,5 +1,5 @@
 name: Clock
-description: Injectable java.time.Clock with system, zoned, fixed, and adjustable implementations for Quarkus
+description: Injectable java.time.Clock with system, zoned, offset, tick, fixed, and adjustable implementations for Quarkus
 metadata:
   keywords:
     - clock

@@ -4,13 +4,18 @@ include::./includes/attributes.adoc[]
 
 Provides an injectable `java.time.Clock` for Quarkus applications.
 Use the system clock in production, a fixed instant for deterministic tests, or an adjustable clock when you need to move time forward in tests and development.
+In `@QuarkusTest` tests, `Clocks.withClock` swaps the clock for a block of code and restores it afterwards.
 
 Supported clock types:
 
 * `system` (default) — `Clock.systemUTC()`
 * `zoned` — `Clock.system(zone)`, or `Clock.systemDefaultZone()` when no time-zone is set
+* `offset` — the system clock shifted by a fixed duration (`Clock.offset`)
+* `tick` — the system clock advancing in whole steps of a duration (`Clock.tick`)
 * `fixed` — a constant ISO-8601 instant
 * `adjustable` — an `AdjustableClock` you can advance or travel
+
+xref:usage.adoc#_choose_a_clock_type[Choose a clock type] compares them, and xref:testing.adoc#_which_clock_for_which_test[Testing] lists the test cases each one fits.
 
 == Installation
 
@@ -37,5 +42,5 @@ implementation("io.quarkiverse.clock:quarkus-clock:{project-version}")
 == Next steps
 
 * xref:usage.adoc[Using the extension] — inject `Clock` and choose a clock type
-* xref:testing.adoc[Testing] — fixed and adjustable clocks in tests
+* xref:testing.adoc[Testing] — fixed and adjustable clocks, and `withClock`, in tests
 * xref:configuration.adoc[Configuration reference]

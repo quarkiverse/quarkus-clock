@@ -2,6 +2,37 @@
 
 include::./includes/attributes.adoc[]
 
+== Which clock for which test
+
+[cols="1,3"]
+|===
+|Need |Clock
+
+|Assert an exact timestamp
+|`fixed`, in the `%test` profile or for one block with `withClock`
+
+|Move time step by step: expiry, retries, schedules
+|`adjustable`
+
+|Check the date or time-zone conversion for one region
+|`zoned` with `quarkus.clock.time-zone`, or `withClock(Clock.fixed(instant, zone), ...)` for an exact value
+
+|Run a packaged or native application at another time, with timers and the scheduler still running
+|`offset`, in a test profile of a `@QuarkusIntegrationTest`
+
+|Cross a date boundary (midnight, a daylight-saving switch, the end of a year) in real time
+|`offset` that starts a few seconds before the boundary
+
+|Compare a produced timestamp with the value read back from a database column of lower precision
+|`tick` with the precision of the column
+
+|Group requests by minute or second, such as cache or rate-limit keys
+|`tick` with the size of the bucket
+|===
+
+`offset` and `tick` follow real time, so a test cannot predict their exact value.
+Use `fixed` or `adjustable` when the assertion needs one.
+
 == Fixed clock with `%test`
 
 The simplest approach is a fixed clock in the test profile:
@@ -46,3 +77,143 @@ public class AdjustableClockTest {
 ----
 
 Inject `Clock`, unwrap it to `AdjustableClock`, then call `forward`, `travelTo`, or `fixTo` between assertions.
+
+== Offset clock in an integration test
+
+`withClock` cannot reach an application that runs in a separate process, and a `fixed` clock stops timers and the scheduler.
+To start a packaged or native application 30 days ahead with time still running, use a test profile:
+
+[source,java]
+----
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import io.quarkus.test.junit.QuarkusIntegrationTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+
+@QuarkusIntegrationTest
+@TestProfile(TrialExpiryIT.NextMonthProfile.class)
+public class TrialExpiryIT {
+
+    public static class NextMonthProfile implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("quarkus.clock.type", "offset", "quarkus.clock.offset", "P30D");
+        }
+    }
+
+    @Test
+    void trialHasExpired() {
+        // A 14-day trial that starts at the real current time has already ended for the application.
+    }
+}
+----
+
+The same configuration runs a staging or end-to-end environment at another date without breaking session timeouts or polling.
+
+== Ticking clock to match stored precision
+
+A database column that stores seconds or milliseconds truncates `Instant.now()`, so the value read back differs from the value the application produced.
+Set the tick to the precision of the column to make them equal:
+
+[source,properties]
+----
+%test.quarkus.clock.type=tick
+%test.quarkus.clock.tick=PT0.001S
+----
+
+With `PT1S` or `PT1M`, timestamps in logs and JSON snapshots lose their sub-second digits, and every call within the same second or minute returns the same instant.
+
+== Replace the clock for a block with `withClock`
+
+`io.quarkiverse.clock.Clocks.withClock` runs a block with another clock as the injected `Clock`, then restores the previous clock.
+No test profile is needed, so the application is not restarted:
+
+[source,java]
+----
+import static io.quarkiverse.clock.Clocks.withClock;
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.Test;
+
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+public class NewYearTest {
+
+    @Test
+    void endOfYear() {
+        Clock newYearsEve = Clock.fixed(Instant.parse("2030-12-31T23:59:59Z"), ZoneOffset.UTC);
+
+        withClock(newYearsEve, () -> {
+            given().when().get("/clock/now").then().body(is("2030-12-31T23:59:59Z"));
+        });
+        // The previous clock is back here.
+    }
+}
+----
+
+* Every injection point of `Clock` sees the replacement, including beans injected before the call and code that handles HTTP requests from the test.
+* The previous clock is restored when the block returns or throws. An `AdjustableClock` keeps its state, since the same instance is restored.
+* `withClock(clock, () -> value)` returns the value of the block.
+* Calls can be nested; each one restores the clock that was in place when it started.
+
+The replacement can be any `java.time.Clock`, including an `AdjustableClock` that the test moves inside the block.
+
+== Replace the clock for a whole test with `useClock`
+
+`Clocks.useClock` replaces the clock until the returned `ClockScope` is closed.
+Open it in `@BeforeEach` and close it in `@AfterEach` to run each test against the same clock:
+
+[source,java]
+----
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.quarkiverse.clock.Clocks;
+import io.quarkiverse.clock.Clocks.ClockScope;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+public class LeapDayTest {
+
+    ClockScope clockScope;
+
+    @BeforeEach
+    void useLeapDay() {
+        clockScope = Clocks.useClock(Clock.fixed(Instant.parse("2032-02-29T12:00:00Z"), ZoneOffset.UTC));
+    }
+
+    @AfterEach
+    void restoreClock() {
+        clockScope.close();
+    }
+
+    @Test
+    void leapDay() {
+        // Every injected Clock returns 2032-02-29T12:00:00Z in this test.
+    }
+}
+----
+
+`ClockScope` is `AutoCloseable`, so `try (ClockScope scope = Clocks.useClock(clock)) { ... }` works too.
+Close nested scopes in reverse order of opening.
+
+=== Limitations
+
+* `withClock` and `useClock` work while the application runs in the same JVM as the test, as in `@QuarkusTest`.
+They have no effect on `@QuarkusIntegrationTest`, where the application runs in a separate process; use a test profile there.
+* Code that called `ClientProxy.unwrap(clock)` and kept the result keeps the old instance. Unwrap again after the clock is replaced.
+* The replacement is global to the application, so tests that run in parallel see each other's clock.

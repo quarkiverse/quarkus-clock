@@ -40,6 +40,8 @@ const TRAVEL_CHIPS = [
 const BEHAVIOUR = {
     system: 'Ticking — follows the host clock',
     zoned: 'Ticking — follows the host clock in the configured zone',
+    offset: 'Ticking — follows the host clock shifted by the configured offset',
+    tick: 'Ticking — follows the host clock in whole ticks of the configured duration',
     fixed: 'Frozen — set by configuration',
     adjustable: 'Frozen — moves only when you change it',
 };
@@ -516,6 +518,8 @@ export class QwcClock extends QwcHotReloadElement {
         switch (type) {
             case 'system':
             case 'zoned':
+            case 'offset':
+            case 'tick':
                 return html`<qui-badge level="success" pill><span>${label}</span></qui-badge>`;
             case 'fixed':
                 return html`<qui-badge level="contrast" pill><span>${label}</span></qui-badge>`;
